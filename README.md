@@ -114,11 +114,27 @@ User::query()->where('active', true)->warmup()->get();
 
 It runs each of those expressions so the cache is filled. You don’t copy queries into a command or register them manually.
 
-- **Paths:** Configurable via `config('model-cache.prewarm_paths', ['app'])`. Add `--path=other/dir` to scan extra paths.
-- **Variables:** Expressions that contain variables (e.g. `->where('id', $id)`) are skipped, since they can’t be run without context. Use constant arguments for prewarm queries.
+- **Paths:** Configurable via `config('model-cache.prewarm_paths', ['app', 'routes'])`. Add `--path=other/dir` to scan extra paths (can be passed multiple times).
+- **Variables:** Expressions run in isolation (see prewarm logic below). Use constant arguments in prewarm queries (e.g. `->where('active', true)`); variables like `$id` would be undefined when the command runs.
 - **Dry run:** Use `--dry-run` to only list found expressions without running them.
 
 **What does warmup() do?** — It stores the result with no expiry instead of using the model’s TTL. Same caching behaviour, no expiry.
+
+### Prewarm logic (discovery and execution)
+
+The command discovers and runs `->warmup()` chains automatically:
+
+1. **Scan** — All PHP files under the configured paths (and any `--path` options) are scanned. Default paths are `app` and `routes` (relative to the project base).
+
+2. **Discover** — The scanner uses the PHP AST to find method chains that contain `->warmup()`. Only chains that **start with a static call** are used (e.g. `User::query()->where(...)->warmup()->get()`). Chains on variables (e.g. `$qb->warmup()->get()`) are ignored, because they can’t be run without that variable.
+
+3. **Extract** — For each match, the full chain from the root (e.g. `User::query()`) to the terminal call (e.g. `->get()`, `->first()`, `->count()`, etc.) is extracted as a single expression.
+
+4. **Execute** — Each expression is run in a temporary PHP file that reuses the **namespace and `use` statements** from the original source file, so class names (e.g. `User`) resolve correctly. Closure parameter types inside `->with(...)` are stripped so the code runs whether Laravel passes a `Relation` or `Builder`. The snippet is executed with `require`, so the app is already bootstrapped and the cache is populated.
+
+5. **Output** — The command prints how many expressions were found, then for each run: **Prewarmed** (success), **Failed** (exception message), and a short **summary** (counts). With `--dry-run`, it only lists file paths and the shortened expressions.
+
+Use constant arguments in prewarm queries; the expression runs in isolation, so any variable would be undefined.
 
 ---
 
