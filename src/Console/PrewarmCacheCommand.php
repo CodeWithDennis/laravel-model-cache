@@ -265,7 +265,7 @@ class PrewarmCacheCommand extends Command
     {
         $one = preg_replace('/\s+/', ' ', trim($expression)) ?? $expression;
         // Remove space before -> so we show ->warmup() not " ->warmup()"
-        $one = preg_replace('/\s+->/', '->', $one);
+        $one = preg_replace('/\s+->/', '->', $one) ?? $one;
 
         return strlen($one) <= $max ? $one : substr($one, 0, $max - 3).'...';
     }
