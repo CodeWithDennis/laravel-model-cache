@@ -16,6 +16,7 @@ trait HasCache
 
     public static function bootHasCache(): void
     {
+        // Flush all cached queries for this model when any row changes
         $flush = static function (Model $model): void {
             Cache::tags($model::cacheTag())->flush();
         };
@@ -40,6 +41,7 @@ trait HasCache
         return [static::class];
     }
 
+    /** Return CachedBuilder so all queries on this model are cached. */
     public function newEloquentBuilder($query): Builder
     {
         return new CachedBuilder($query);

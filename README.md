@@ -17,6 +17,19 @@ Add the trait to a model and get TTL-based query caching. Optionally use pre-war
 composer require codewithdennis/laravel-model-cache
 ```
 
+The package registers itself via Laravel’s package discovery (service provider in `composer.json`). The `model-cache:prewarm` command is registered by that provider.
+
+**If the command is not available** (e.g. you use a path repository or discovery is disabled), register the provider manually. In Laravel 11, add this to `bootstrap/providers.php`:
+
+```php
+return [
+    // ... your app providers
+    \CodeWithDennis\LaravelModelCache\LaravelModelCacheServiceProvider::class,
+];
+```
+
+Then run `php artisan list` and you should see `model-cache:prewarm`.
+
 **Cache driver:** Use a driver that supports tags (`array`, `redis`, or `memcached`). The `file` and `database` drivers do not support tagging; cache invalidation on model events will not work with them.
 
 Add the trait to any model:
@@ -87,32 +100,23 @@ $stats = User::query()
     ->get();
 ```
 
-**Run it in a command** — Put the query in a Laravel command and schedule it (e.g. hourly or after deploy). When the command runs, it fills the cache. The next user request gets the result from cache.
+**Run it with the package command** — Use `->warmup()` in your code wherever you need a query cached indefinitely. Then run:
 
-```php
-// app/Console/Commands/WarmCache.php
-class WarmCache extends Command
-{
-    protected $signature = 'cache:warm';
-
-    public function handle(): int
-    {
-        User::query()
-            ->where('active', true)
-            ->where('created_at', '>=', now()->startOfMonth())
-            ->orderBy('created_at')
-            ->warmup()
-            ->get();
-
-        return self::SUCCESS;
-    }
-}
+```bash
+php artisan model-cache:prewarm
 ```
 
+The command **scans your codebase** (by default the `app/` directory) for any query that chains `->warmup()`, e.g.:
+
 ```php
-// routes/console.php
-Schedule::command('cache:warm')->hourly();
+User::query()->where('active', true)->warmup()->get();
 ```
+
+It runs each of those expressions so the cache is filled. You don’t copy queries into a command or register them manually.
+
+- **Paths:** Configurable via `config('model-cache.prewarm_paths', ['app'])`. Add `--path=other/dir` to scan extra paths.
+- **Variables:** Expressions that contain variables (e.g. `->where('id', $id)`) are skipped, since they can’t be run without context. Use constant arguments for prewarm queries.
+- **Dry run:** Use `--dry-run` to only list found expressions without running them.
 
 **What does warmup() do?** — It stores the result with no expiry instead of using the model’s TTL. Same caching behaviour, no expiry.
 
