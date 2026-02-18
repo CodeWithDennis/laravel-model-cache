@@ -151,7 +151,16 @@ class CachedBuilder extends Builder
     {
         $tags = $this->getCacheTags();
 
+        // warmup() path: cache forever; read from cache first, then run query only on miss
         if ($this->cacheForever) {
+            $tagged = $tags !== [] ? Cache::tags($tags) : null;
+            if ($tagged !== null && $tagged->has($key)) {
+                return $tagged->get($key);
+            }
+            if ($tagged === null && Cache::has($key)) {
+                return Cache::get($key);
+            }
+
             $value = $callback();
             if ($tags !== []) {
                 Cache::tags($tags)->forever($key, $value);
@@ -162,6 +171,7 @@ class CachedBuilder extends Builder
             return $value;
         }
 
+        // Normal TTL path: remember() handles get-or-compute
         if ($tags !== []) {
             return Cache::tags($tags)->remember($key, $this->getCacheTtl(), $callback);
         }
@@ -183,6 +193,7 @@ class CachedBuilder extends Builder
             return [];
         }
 
+        // Model class as tag so we can flush all cached queries for this model on change
         /** @var array<int, string> */
         // @phpstan-ignore-next-line staticMethod.notFound (model uses HasCache, cacheTag() exists)
         return $modelClass::cacheTag();
@@ -207,6 +218,7 @@ class CachedBuilder extends Builder
             return $this->resolvedTtl;
         }
 
+        // Prefer model's cacheTtl() or property; default 10 minutes
         $model = $this->getModel();
         /** @var int $ttl */
         $ttl = method_exists($model, 'cacheTtl') ? $model->cacheTtl() : 600;
