@@ -214,6 +214,16 @@ class PrewarmCacheCommand extends Command
      */
     private function executeExpression(string $expression, array $context): void
     {
+        // with() constraints can receive Relation (eagerLoadRelation) or Builder (nested where merge).
+        // Strip the closure param type so prewarm accepts whichever Laravel passes.
+        if (str_contains($expression, '->with(')) {
+            $expression = preg_replace(
+                '/\b(?:Builder|\\\\Illuminate\\\\Database\\\\Eloquent\\\\Relations\\\\Relation)\s+(\$\w+)\b/',
+                '$1',
+                $expression
+            ) ?? $expression;
+        }
+
         // Build a snippet with same namespace/use as source file so the expression resolves
         $useLines = array_map(
             function (string $alias, string $fqcn): string {
